@@ -1,0 +1,140 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum OtpPurpose {
+  REGISTER
+  LOGIN
+  PASSWORD_RESET
+  TRANSACTION
+}
+
+enum OtpChannel {
+  EMAIL
+  PHONE
+}
+
+enum CardBrand {
+  VISA
+  MASTERCARD
+  AMEX
+  MADA
+  OTHER
+}
+
+enum PaymentMethod {
+  CARD
+  STC_PAY
+  BANK_TRANSFER
+}
+
+enum PaymentStatus {
+  PENDING
+  AUTHORIZED
+  CAPTURED
+  FAILED
+  CANCELED
+}
+
+enum IdentityType {
+  NATIONAL_ID
+  PASSPORT
+  IQAMA
+  DRIVING_LICENSE
+  OTHER
+}
+
+model User {
+  id            String             @id @default(uuid())
+  email         String?            @unique
+  phone         String?            @unique
+  passwordHash  String
+  fullName      String
+  isVerified    Boolean            @default(false)
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  otps          OtpCode[]
+  cards         StoredCard[]
+  identities    IdentityDocument[]
+  paymentIntents PaymentIntent[]
+
+  @@index([createdAt])
+}
+
+model OtpCode {
+  id        String     @id @default(uuid())
+  userId    String
+  purpose   OtpPurpose
+  channel   OtpChannel
+  target    String
+  codeHash  String
+  expiresAt DateTime
+  consumedAt DateTime?
+  attempts  Int        @default(0)
+  createdAt DateTime   @default(now())
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose, target, consumedAt, expiresAt])
+  @@index([createdAt])
+}
+
+model StoredCard {
+  id           String          @id @default(uuid())
+  userId       String
+  brand        CardBrand       @default(OTHER)
+  tokenRef     String?         @unique
+  cardholderName String?
+  last4        String
+  binFirst6    String?
+  expiryMonth  Int
+  expiryYear   Int
+  panEncrypted String
+  isDefault    Boolean         @default(false)
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+  user         User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  paymentIntents PaymentIntent[]
+
+  @@index([userId, isDefault])
+  @@index([createdAt])
+}
+
+model IdentityDocument {
+  id                    String       @id @default(uuid())
+  userId                String
+  type                  IdentityType
+  documentNumberEncrypted String
+  issuingCountry        String?
+  expiryDate            DateTime?
+  verified              Boolean      @default(false)
+  createdAt             DateTime     @default(now())
+  updatedAt             DateTime     @updatedAt
+  user                  User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+  @@index([createdAt])
+}
+
+model PaymentIntent {
+  id          String        @id @default(uuid())
+  userId      String
+  storedCardId String?
+  amountMinor Int
+  currency    String        @default("SAR")
+  method      PaymentMethod
+  status      PaymentStatus @default(PENDING)
+  description String?
+  externalRef String?       @unique
+  metadata    Json?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  storedCard  StoredCard?   @relation(fields: [storedCardId], references: [id], onDelete: SetNull)
+
+  @@index([userId, status, method])
+  @@index([createdAt])
+}
